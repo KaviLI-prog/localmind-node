@@ -6,6 +6,7 @@ from rag import DocIndex
 INDEX = DocIndex()
 # Local persistence (retention): documents survive restarts, stored ONLY on this
 # device under DATA_DIR. Delete via POST /api/docs/clear. No telemetry.
+OLLAMA_URL=os.environ.get("OLLAMA_URL","http://host.docker.internal:11434").rstrip("/")
 DATA_DIR=os.environ.get("LOCALMIND_DATA_DIR", os.path.join(os.path.dirname(__file__),"data"))
 _DOCFILE=os.path.join(DATA_DIR,"docs.json")
 def _persist():
@@ -47,7 +48,7 @@ class H(BaseHTTPRequestHandler):
             self._json(INDEX.stats())
         elif self.path == "/api/status":  # local runtime check, no external calls
             try:
-                with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=3) as r:
+                with urllib.request.urlopen(OLLAMA_URL+"/api/tags",timeout=3) as r:
                     models=[m.get("name") for m in json.loads(r.read()).get("models",[])]
                 self._json({"ollama":True,"models":models,"setup_steps":["1 Scan hardware","2 Copy the pull command","3 Pull the model once","4 Ask privately, offline"]})
             except Exception:
@@ -76,7 +77,7 @@ class H(BaseHTTPRequestHandler):
             payload = json.dumps({"model": model, "stream": False,
                 "messages":[{"role":"user","content":msg}]}).encode()
             try:
-                req = urllib.request.Request("http://127.0.0.1:11434/api/chat",
+                req = urllib.request.Request(OLLAMA_URL+"/api/chat",
                     data=payload, headers={"Content-Type":"application/json"})
                 with urllib.request.urlopen(req, timeout=120) as r:
                     self._json(json.loads(r.read()))
@@ -98,7 +99,7 @@ class H(BaseHTTPRequestHandler):
                 {"role":"system","content":"You are LocalMind, a private on-device assistant."},
                 {"role":"user","content":INDEX.build_prompt(q,hits)}]}).encode()
             try:
-                req=urllib.request.Request("http://127.0.0.1:11434/api/chat",data=payload,headers={"Content-Type":"application/json"})
+                req=urllib.request.Request(OLLAMA_URL+"/api/chat",data=payload,headers={"Content-Type":"application/json"})
                 with urllib.request.urlopen(req,timeout=120) as r:
                     d=json.loads(r.read())
                 self._json({"answer":d.get("message",{}).get("content",""),"citations":hits,"mode":"local-model"})
