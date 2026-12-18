@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LocalMind Node — Private AI on your Pi Node</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1020;color:#e8ecf8;margin:0;padding:24px;max-width:960px;margin:auto}
+h1{font-size:28px} .sub{color:#9fb0d8} button{background:#6c5ce7;color:#fff;border:0;padding:12px 20px;border-radius:10px;font-size:16px;cursor:pointer}
+.card{background:#151b33;border:1px solid #26305a;border-radius:14px;padding:16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.tier{border:2px solid #26305a;border-radius:14px;padding:16px}.tier.rec{border-color:#6c5ce7}
+code,pre{background:#0b1020;padding:10px;border-radius:8px;display:block;overflow:auto;white-space:pre-wrap}
+label{display:block;margin:8px 0} input{width:90px;padding:6px;border-radius:6px}
+.badge{background:#1e7d4f;padding:2px 8px;border-radius:20px;font-size:12px}
+</style></head><body>
+<h1>🧠 LocalMind Node</h1>
+<p class="sub">Your Pi Node already runs 24/7. Find out which private AI model it can run — detected, recommended and configured in one click. <b>No data leaves this computer.</b></p>
+<button onclick="scan()">🔍 Scan my hardware</button> <span id="status" class="sub"></span>
+<script>fetch('/api/status').then(r=>r.json()).then(d=>status.textContent=d.ollama?('● Local model ready: '+(d.models.join(', ')||'no models pulled yet')):'○ Ollama not detected — scan below for your one-click setup')</script>
+<div class="card"><b>Or check another machine:</b>
+<label>RAM (GB) <input id="ram" type="number" value="16"></label>
+<label>GPU VRAM (GB, 0 = none) <input id="vram" type="number" value="8"></label>
+<button onclick="manual()">Recommend</button></div>
+<div id="out"></div>
+<div class="card"><h3>💬 Private chat (local model)</h3>
+<div>${['Translate to Spanish: ','Summarize in 3 bullets: ','Draft a polite reply: ','Explain simply: '].map(x=>`<button style="padding:6px 10px;margin:2px;font-size:13px" onclick="msg.value='${x}';msg.focus()">${x.trim()}</button>`).join('')}</div>
+<input id="msg" style="width:70%" placeholder="Ask your private AI anything…">
+<button onclick="chat()">Send</button><pre id="chatout">Runs via Ollama on 127.0.0.1 — offline after model download.</pre></div>
+<div class="card"><h3>📄 Ask your documents (private, on-device)</h3>
+<p>Paste text or load a .txt/.md file. It stays on this computer — never uploaded.</p>
+<input type="file" id="docfile" accept=".txt,.md,.csv,.json" style="width:auto">
+<textarea id="doctext" rows="4" style="width:96%" placeholder="…or paste document text here"></textarea>
+<button onclick="addDoc()">Add document</button> <button onclick="clearDocs()" style="background:#444">Delete my documents</button> <span id="docstat"></span><p class="sub">Saved only on this device so your library is here next visit. Delete anytime.</p>
+<div style="margin-top:10px"><input id="q" style="width:70%" placeholder="What does the document say about…?">
+<button onclick="askDoc()">Ask</button></div><pre id="ans">Answers cite the exact passages used.</pre></div>
+<div class="card"><h3>🔒 Privacy</h3><p>Hardware detection is read-only. Chat and documents are processed by the model on this device only. LocalMind collects no telemetry, no accounts, no uploads.</p></div>
+<script>
+let model='qwen2.5:7b';
+function tier(name,t,rec){return `<div class="tier ${rec?'rec':''}"><h3>${name} ${rec?'<span class=badge>Recommended</span>':''}</h3>
+<b>${t.name}</b><br>${t.note}<br>Quant: ${t.quant} · Mode: ${t.mode}<br>
+Needs ~${t.need_gb} GB (incl. ${t.kv_gb} GB KV cache @ ${t.ctx} ctx)<br>
+Quality ${t.quality}/100 · Speed ${t.speed}/100<br>Languages: ${t.langs}</div>`}
+function render(d){const h=d.hardware,r=d.recommendation,t=r.tiers;model=t.balanced.ollama;
+window._share=r.readiness?.share_text||'';
+document.getElementById('out').innerHTML=
+`<div class="card" style="text-align:center"><div style="font-size:44px;font-weight:800">${r.readiness?.score??'-'}/100</div>
+<b>AI Readiness Grade ${r.readiness?.grade??''}</b><p class="sub">How ready is this node for private, offline AI?</p>
+<button onclick="navigator.clipboard.writeText(window._share);this.textContent='Copied — share your score!'">📋 Copy my score to share</button></div>
+<div class="card"><h3>🖥 Hardware</h3>${h.os||''} ${h.arch||''} · CPU ${h.cpu||'manual'} (${h.cpu_cores||'?'} cores)<br>
+RAM ${h.ram_gb??'?'} GB · GPU ${h.gpu||'none detected'} · VRAM ${h.vram_gb??0} GB · Free disk ${h.disk_free_gb??'?'} GB<br>
+Model budget: <b>${r.budget_gb} GB</b> (${r.budget_basis})</div>
+<div class="grid">${tier('⚡ Smooth',t.smooth)}${tier('⚖️ Balanced',t.balanced,true)}${tier('🏆 Max Quality',t.max_quality)}</div>
+<div class="card"><h3>⚙️ One-click config (Balanced)</h3><code>${d.config.ollama_pull}\n${d.config.ollama_run}</code>
+<p>Modelfile:</p><code>${d.config.modelfile}</code></div>`}
+async function scan(){render(await (await fetch('/api/scan')).json())}
+async function manual(){render(await (await fetch('/api/recommend',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({ram_gb:+ram.value,vram_gb:+vram.value})})).json())}
+async function chat(){chatout.textContent='Thinking locally…';
+const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({model,message:msg.value})});const d=await r.json();
+chatout.textContent=d.message?.content||d.error||JSON.stringify(d)}
+
+async function addDoc(){let name='pasted-text',text=doctext.value;
+const f=docfile.files[0]; if(f){name=f.name;text=await f.text()}
+const r=await fetch('/api/docs/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,text})});
+const d=await r.json();docstat.textContent=d.error||`Added ${d.doc}: ${d.chunks} chunks · ${d.chunks&&d.documents.length} document(s) indexed`;}
+async function askDoc(){ans.textContent='Searching your documents locally…';
+const r=await fetch('/api/docs/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,question:q.value})});
+const d=await r.json();ans.textContent=d.answer+(d.citations?.length?`\n\nSources: ${d.citations.map((c,i)=>`[${i+1}] ${c.doc} #${c.chunk}`).join(' · ')} (${d.mode})`:'');}
+async function clearDocs(){await fetch('/api/docs/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});docstat.textContent='Documents deleted from this device.';ans.textContent='Answers cite the exact passages used.'}
+fetch('/api/docs').then(r=>r.json()).then(d=>{if(d.documents?.length)docstat.textContent=`📚 ${d.documents.length} document(s) in your private library: ${d.documents.join(', ')}`});
+</script></body></html>
