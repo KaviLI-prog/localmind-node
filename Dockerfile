@@ -4,7 +4,7 @@ LABEL org.opencontainers.image.title="LocalMind Node" \
       org.opencontainers.image.licenses="MIT"
 WORKDIR /app
 COPY app/ /app/
-RUN useradd -m localmind && chown -R localmind /app
+RUN useradd -m localmind && mkdir -p /data && chown -R localmind /app /data
 USER localmind
 ENV PORT=8787 PYTHONUNBUFFERED=1
 EXPOSE 8787
