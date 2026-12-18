@@ -11,10 +11,16 @@ code,pre{background:#0b1020;padding:10px;border-radius:8px;display:block;overflo
 label{display:block;margin:8px 0} input{width:90px;padding:6px;border-radius:6px}
 .badge{background:#1e7d4f;padding:2px 8px;border-radius:20px;font-size:12px}
 </style></head><body>
+<div style="text-align:right"><label>Language <select id="lang" onchange="setLang(this.value)" aria-label="Language">
+<option value="en">English</option><option value="es">Español</option><option value="pt">Português</option>
+<option value="vi">Tiếng Việt</option><option value="id">Bahasa Indonesia</option><option value="zh">中文</option></select></label></div>
 <h1>🧠 LocalMind Node</h1>
-<p class="sub">Your Pi Node already runs 24/7. Find out which private AI model it can run — detected, recommended and configured in one click. <b>No data leaves this computer.</b></p>
-<button onclick="scan()">🔍 Scan my hardware</button> <span id="status" class="sub"></span>
+<p class="sub" id="hero">Your Pi Node already runs 24/7 as idle hardware. Turn it into your private AI — scan, score, one-click config, ask your documents. <b>No data leaves this computer.</b></p>
+<button id="scanbtn" onclick="scan()" aria-label="Scan my hardware">🔍 Scan my node</button> <span id="status" class="sub"></span>
 <script>fetch('/api/status').then(r=>r.json()).then(d=>status.textContent=d.ollama?('● Local model ready: '+(d.models.join(', ')||'no models pulled yet')):'○ Ollama not detected — scan below for your one-click setup')</script>
+<div class="card" id="daily" aria-live="polite"><h3>📅 Today's node AI task</h3><p id="dailytxt">Loading…</p>
+<button onclick="doDaily()">Do today's task</button> <span id="streak" class="sub"></span></div>
+<div class="card"><h3>🚀 Setup in 5 steps</h3><ol id="steps"><li>Scan your node</li><li>Install Ollama (one time)</li><li>Copy the pull command</li><li>Pull the model once</li><li>Ask privately — offline</li></ol></div>
 <div class="card"><b>Or check another machine:</b>
 <label>RAM (GB) <input id="ram" type="number" value="16"></label>
 <label>GPU VRAM (GB, 0 = none) <input id="vram" type="number" value="8"></label>
@@ -31,6 +37,9 @@ label{display:block;margin:8px 0} input{width:90px;padding:6px;border-radius:6px
 <button onclick="addDoc()">Add document</button> <button onclick="clearDocs()" style="background:#444">Delete my documents</button> <span id="docstat"></span><p class="sub">Saved only on this device so your library is here next visit. Delete anytime.</p>
 <div style="margin-top:10px"><input id="q" style="width:70%" placeholder="What does the document say about…?">
 <button onclick="askDoc()">Ask</button></div><pre id="ans">Answers cite the exact passages used.</pre></div>
+<div class="card"><h3>🥧 Why Pi, why a node?</h3>
+<p>420,000+ Pi Nodes already run 24/7. SoloHost lets node operators discover and run self-hosted apps on their own computers — LocalMind is built for exactly that: a daily private-AI utility that gives Pioneers a reason to keep Pi Desktop open, with no cloud account and no uploads.</p>
+<p class="sub">Roadmap (not yet live, stated honestly): Pi Authentication for optional Pioneer identity, Pi payments for premium model packs, and a community model leaderboard. Core private AI stays free and offline.</p></div>
 <div class="card"><h3>🔒 Privacy</h3><p>Hardware detection is read-only. Chat and documents are processed by the model on this device only. LocalMind collects no telemetry, no accounts, no uploads.</p></div>
 <script>
 let model='qwen2.5:7b';
@@ -39,11 +48,11 @@ function tier(name,t,rec){return `<div class="tier ${rec?'rec':''}"><h3>${name} 
 Needs ~${t.need_gb} GB (incl. ${t.kv_gb} GB KV cache @ ${t.ctx} ctx)<br>
 Quality ${t.quality}/100 · Speed ${t.speed}/100<br>Languages: ${t.langs}</div>`}
 function render(d){const h=d.hardware,r=d.recommendation,t=r.tiers;model=t.balanced.ollama;
-window._share=r.readiness?.share_text||'';
+window._shares=r.readiness?.share_variants||[r.readiness?.share_text||''];window._si=0;
 document.getElementById('out').innerHTML=
 `<div class="card" style="text-align:center"><div style="font-size:44px;font-weight:800">${r.readiness?.score??'-'}/100</div>
 <b>AI Readiness Grade ${r.readiness?.grade??''}</b><p class="sub">How ready is this node for private, offline AI?</p>
-<button onclick="navigator.clipboard.writeText(window._share);this.textContent='Copied — share your score!'">📋 Copy my score to share</button></div>
+<button onclick="navigator.clipboard.writeText(window._shares[window._si++%window._shares.length]);this.textContent='Copied! Tap again for another version'">📋 Copy my score to share</button></div>
 <div class="card"><h3>🖥 Hardware</h3>${h.os||''} ${h.arch||''} · CPU ${h.cpu||'manual'} (${h.cpu_cores||'?'} cores)<br>
 RAM ${h.ram_gb??'?'} GB · GPU ${h.gpu||'none detected'} · VRAM ${h.vram_gb??0} GB · Free disk ${h.disk_free_gb??'?'} GB<br>
 Model budget: <b>${r.budget_gb} GB</b> (${r.budget_basis})</div>
@@ -67,4 +76,20 @@ const r=await fetch('/api/docs/ask',{method:'POST',headers:{'Content-Type':'appl
 const d=await r.json();ans.textContent=d.answer+(d.citations?.length?`\n\nSources: ${d.citations.map((c,i)=>`[${i+1}] ${c.doc} #${c.chunk}`).join(' · ')} (${d.mode})`:'');}
 async function clearDocs(){await fetch('/api/docs/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});docstat.textContent='Documents deleted from this device.';ans.textContent='Answers cite the exact passages used.'}
 fetch('/api/docs').then(r=>r.json()).then(d=>{if(d.documents?.length)docstat.textContent=`📚 ${d.documents.length} document(s) in your private library: ${d.documents.join(', ')}`});
+const I18N={
+en:{hero:"Your Pi Node already runs 24/7 as idle hardware. Turn it into your private AI — scan, score, one-click config, ask your documents. No data leaves this computer.",scan:"🔍 Scan my node"},
+es:{hero:"Tu nodo Pi funciona 24/7. Conviértelo en tu IA privada: escanea, puntúa, configura en un clic y pregunta a tus documentos. Nada sale de esta computadora.",scan:"🔍 Escanear mi nodo"},
+pt:{hero:"Seu nó Pi funciona 24/7. Transforme-o em sua IA privada: escaneie, pontue, configure em um clique e pergunte aos seus documentos. Nada sai deste computador.",scan:"🔍 Escanear meu nó"},
+vi:{hero:"Node Pi của bạn chạy 24/7. Biến nó thành AI riêng tư: quét, chấm điểm, cấu hình một chạm, hỏi tài liệu của bạn. Không dữ liệu nào rời máy này.",scan:"🔍 Quét node của tôi"},
+id:{hero:"Node Pi Anda berjalan 24/7. Ubah menjadi AI pribadi: pindai, beri skor, konfigurasi satu klik, tanya dokumen Anda. Tidak ada data yang keluar dari komputer ini.",scan:"🔍 Pindai node saya"},
+zh:{hero:"你的 Pi 节点 24 小时闲置运行。把它变成私人 AI：扫描、评分、一键配置、问你的文档。数据不出这台电脑。",scan:"🔍 扫描我的节点"}};
+function setLang(l){const d=I18N[l]||I18N.en;hero.textContent=d.hero;scanbtn.textContent=d.scan;document.documentElement.lang=l;try{localStorage.setItem('lm-lang',l)}catch(e){}}
+try{const l=localStorage.getItem('lm-lang');if(l){lang.value=l;setLang(l)}}catch(e){}
+let _daily=null;
+fetch('/api/daily').then(r=>r.json()).then(d=>{_daily=d.task;
+dailytxt.innerHTML=`<b>${d.task.title}</b> — ${d.task.why}`;
+streak.textContent=d.activity.streak_days?`🔥 ${d.activity.streak_days}-day streak · ${d.activity.badge}`:'Start your streak today.'});
+async function doDaily(){const r=await fetch('/api/activity',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+const d=await r.json();streak.textContent=`🔥 ${d.streak_days}-day streak · ${d.badge}`;
+if(_daily&&_daily.prompt){msg.value=_daily.prompt;msg.focus();msg.scrollIntoView({behavior:'smooth'})}else scan()}
 </script></body></html>

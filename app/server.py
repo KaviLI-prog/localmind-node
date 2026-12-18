@@ -1,7 +1,7 @@
 """LocalMind Node MVP server — stdlib only, binds localhost by default."""
 import json, os, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from core import detect_hardware, recommend, generate_config
+from core import detect_hardware, recommend, generate_config, daily_task, streak_from_dates
 from rag import DocIndex
 INDEX = DocIndex()
 # Local persistence (retention): documents survive restarts, stored ONLY on this
@@ -17,6 +17,15 @@ try:
     for _d in json.load(open(_DOCFILE,encoding="utf-8")): INDEX.add(_d["name"],_d["text"])
 except Exception: pass
 
+_ACTFILE=os.path.join(DATA_DIR,"activity.json")
+def _load_dates():
+    try: return json.load(open(_ACTFILE,encoding="utf-8"))
+    except Exception: return []
+def _save_dates(d):
+    try:
+        os.makedirs(DATA_DIR,exist_ok=True); json.dump(sorted(set(d))[-366:],open(_ACTFILE,"w",encoding="utf-8"))
+    except Exception: pass
+def _activity(): return streak_from_dates(_load_dates())
 HTML = open(os.path.join(os.path.dirname(__file__), "index.html"), encoding="utf-8").read()
 
 class H(BaseHTTPRequestHandler):
@@ -33,17 +42,19 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body))); self.end_headers()
             self.wfile.write(body)
         elif self.path == "/api/health":
-            self._json({"ok": True, "app": "LocalMind Node", "version": "0.3.0"})
+            self._json({"ok": True, "app": "LocalMind Node", "version": "0.4.0"})
         elif self.path == "/api/docs":
             self._json(INDEX.stats())
         elif self.path == "/api/status":  # local runtime check, no external calls
             try:
                 with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=3) as r:
                     models=[m.get("name") for m in json.loads(r.read()).get("models",[])]
-                self._json({"ollama":True,"models":models})
+                self._json({"ollama":True,"models":models,"setup_steps":["1 Scan hardware","2 Copy the pull command","3 Pull the model once","4 Ask privately, offline"]})
             except Exception:
                 self._json({"ollama":False,"models":[],
-                    "hint":"Install Ollama, then run the pull command from your config."})
+                    "hint":"Install Ollama, then run the pull command from your config.","setup_steps":["1 Scan hardware","2 Install Ollama (one time)","3 Copy the pull command","4 Pull the model once","5 Ask privately, offline"]})
+        elif self.path == "/api/daily":
+            self._json({"task":daily_task(),"activity":_activity()})
         elif self.path == "/api/scan":
             hw = detect_hardware(); rec = recommend(hw)
             self._json({"hardware": hw, "recommendation": rec,
@@ -93,6 +104,11 @@ class H(BaseHTTPRequestHandler):
                 self._json({"answer":d.get("message",{}).get("content",""),"citations":hits,"mode":"local-model"})
             except Exception:
                 self._json({"answer":INDEX.extractive_answer(hits),"citations":hits,"mode":"extractive-offline"})
+        elif self.path == "/api/activity":  # local-only retention marker, no telemetry
+            import datetime
+            dates=_load_dates(); today=datetime.date.today().isoformat()
+            if today not in dates: dates.append(today); _save_dates(dates)
+            self._json({"task":daily_task(),**streak_from_dates(dates)})
         elif self.path == "/api/docs/clear":
             INDEX.clear(); _persist(); self._json(INDEX.stats())
         else:

@@ -3,7 +3,7 @@
 Stdlib only. No data leaves the machine; detection is read-only.
 """
 from __future__ import annotations
-import os, platform, shutil, subprocess, json, re
+import os, platform, shutil, subprocess, json, re, datetime, hashlib
 
 # Model catalog: params_b, layers, kv_heads, head_dim for KV-cache estimate,
 # q4 size GB (approx GGUF Q4_K_M), ollama tag, use case.
@@ -114,7 +114,7 @@ def recommend(hw, ctx=8192):
               + min(10, max(0,b["headroom_gb"])*1.5))))
     grade=("S" if score>=85 else "A" if score>=70 else "B" if score>=55 else "C" if score>=40 else "D")
     return {"readiness":{"score":score,"grade":grade,
-             "share_text":f"My Pi Node AI Readiness: {score}/100 (Grade {grade}) — it can run {b['name']} privately, fully offline. Checked with LocalMind Node. What's your node's score?"},
+             "share_text":share_variants(score,grade,b["name"])[0],"share_variants":share_variants(score,grade,b["name"])},
             "budget_gb": round(gpu_budget or ram_budget,1),
             "budget_basis": "80% VRAM" if gpu_budget else "60% RAM (no GPU detected)",
             "tiers": {"smooth": smooth, "balanced": balanced, "max_quality": maxq},
@@ -137,3 +137,34 @@ if __name__ == "__main__":
     print(json.dumps({"hardware": hw, "recommendation": rec,
                       "config_balanced": generate_config(rec["tiers"]["balanced"])},
                      indent=2))
+
+
+# --- v0.4 engagement: daily reason to return (organizer buys retention) ---
+DAILY_TASKS=[
+ {"id":"translate","title":"Translate one message","prompt":"Translate to Spanish: ","why":"Pioneers are global; translation is a daily need."},
+ {"id":"summarize","title":"Summarize one document","prompt":"Summarize in 3 bullets: ","why":"Turn long posts/contracts into decisions."},
+ {"id":"reply","title":"Draft one reply","prompt":"Draft a polite reply: ","why":"A useful reply in 30 seconds, privately."},
+ {"id":"explain","title":"Explain one thing simply","prompt":"Explain simply: ","why":"Learn anything without cloud tracking."},
+ {"id":"doc-qa","title":"Ask your documents","prompt":"What does the document say about ","why":"Your files answer you, with citations."},
+ {"id":"plan","title":"Plan tomorrow in 5 lines","prompt":"Make a 5-line plan for: ","why":"A private daily planner on your node."},
+ {"id":"score","title":"Share your AI Readiness score","prompt":"","why":"Compare nodes, invite another Pioneer to check theirs."},
+]
+def daily_task(day=None):
+    day=day or datetime.date.today()
+    idx=int(hashlib.sha256(day.isoformat().encode()).hexdigest(),16)%len(DAILY_TASKS)
+    return {"date":day.isoformat(),**DAILY_TASKS[idx]}
+def streak_from_dates(dates, today=None):
+    """dates: iterable of ISO date strings (local activity only)."""
+    today=today or datetime.date.today()
+    s=set(dates); cur=today if today.isoformat() in s else today-datetime.timedelta(days=1)
+    n=0
+    while cur.isoformat() in s:
+        n+=1; cur-=datetime.timedelta(days=1)
+    badge=("Node AI Regular" if n>=7 else "Getting Warm" if n>=3 else "First Spark" if n>=1 else "Not started")
+    return {"streak_days":n,"badge":badge,"active_days":len(s)}
+def share_variants(score,grade,model_name):
+    return [
+     f"My Pi Node AI Readiness: {score}/100 (Grade {grade}) — it can run {model_name} privately, fully offline. Checked with LocalMind Node. What's your node's score?",
+     f"Node check: {score}/100. Idle Pi Node hardware -> private AI, no cloud, no uploads. Beat my score? #PiNetwork #PiNext",
+     f"Mi nodo Pi: {score}/100 para IA privada sin conexion ({model_name}). Tus documentos nunca salen de casa. Cual es tu puntaje? #PiNetwork #PiNext",
+    ]
